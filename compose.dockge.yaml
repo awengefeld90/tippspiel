@@ -1,0 +1,31 @@
+# Diesen Text in Dockge beim Stack "tippspiel" einfügen.
+# Update: in Dockge auf "Aktualisieren" und danach "Deployen" klicken.
+#
+# Die App hat absichtlich keinen offenen Port: Sie ist nur über den
+# Cloudflare-Tunnel (mit Login per E-Mail-Code) erreichbar.
+services:
+  tippspiel:
+    image: ghcr.io/awengefeld90/tippspiel:latest
+    container_name: tippspiel
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Berlin
+      - APP_NAME=Tipprunde Wengefeld
+      # Deine Adresse(n) – sind immer Admin und können Mitspieler freischalten
+      - ADMIN_EMAILS=DEINE@ADRESSE.de
+      # Aus Cloudflare Zero Trust (siehe README)
+      - CF_TEAM_DOMAIN=DEINTEAM.cloudflareaccess.com
+      - CF_AUD=HIER_AUD_TAG_EINFUEGEN
+    volumes:
+      - ./data:/data
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: tippspiel-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      # Cloudflare Zero Trust → Networks → Tunnels → Token
+      - TUNNEL_TOKEN=HIER_TUNNEL_TOKEN_EINFUEGEN
+    depends_on:
+      - tippspiel

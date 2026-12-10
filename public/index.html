@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tippspiel">
+<meta name="theme-color" content="#0B1410">
+<title>Tippspiel</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0B1410;--card:#14201A;--card2:#1A2921;--line:#2C3D34;--ink:#F1F5F2;--muted:#9FB3A8;--lime:#B8F35A;--amber:#FBBF24;--red:#F87171;--head:'Space Grotesk',Inter,system-ui,sans-serif}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+main{max-width:560px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 18px calc(96px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+h1,h2,h3{margin:0;font-family:var(--head);font-weight:700}
+h1{font-size:30px;line-height:1.1}h2{font-size:18px}h3{font-size:16px}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--lime)}
+.kicker{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted);font-size:12px;font-weight:500}
+.between{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.chip{font-size:12px;font-weight:700;padding:6px 10px;border-radius:999px;white-space:nowrap}
+.chip.amber{background:#2A1F0B;color:var(--amber)}
+.chip.lime{background:#22320F;color:var(--lime)}
+.chip.red{background:#3A1515;color:#FCA5A5}
+.chip.gray{background:var(--card2);color:var(--muted)}
+.mdnav{display:flex;align-items:center;gap:6px}
+.arrow{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:transparent;display:flex;align-items:center;justify-content:center}
+.arrow:disabled{opacity:.3}
+.stats{background:var(--lime);color:var(--bg);border-radius:18px;padding:14px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats .v{font-family:var(--head);font-size:26px;font-weight:700;line-height:1}
+.stats .l{font-size:12px;font-weight:600}
+.card{background:var(--card);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.match .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-weight:600}
+.match .row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.side{display:flex;flex-direction:column;gap:6px;min-width:0}
+.side.r{align-items:flex-end;text-align:right}
+.tname{font-size:15px;font-weight:700;display:flex;align-items:center;gap:6px;min-width:0}
+.tname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tname img{width:20px;height:20px;object-fit:contain;flex-shrink:0}
+.steps{display:flex;gap:4px}
+.step{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:18px;line-height:1}
+.step:active{background:var(--card2)}
+.score{font-family:var(--head);font-size:32px;font-weight:700;color:var(--lime);min-width:76px;text-align:center}
+.score.empty{color:#4B5F54}
+.score.res{color:var(--ink)}
+.tipline{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted);font-weight:600;border-top:1px solid var(--line);padding-top:8px}
+.pts{font-family:var(--head);font-weight:700;color:var(--lime)}
+.pts.zero{color:var(--muted)}
+.linkbtn{background:none;border:0;color:var(--lime);font-size:13px;font-weight:600;padding:4px 0}
+.others{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.others div{display:flex;justify-content:space-between}
+.me{color:var(--lime)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:12px;padding:4px;gap:4px}
+.seg button{border:0;border-radius:9px;height:36px;background:transparent;color:var(--muted);font-weight:600;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--card2);color:var(--ink)}
+.rank{display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:10px;padding:10px 14px;background:var(--card);border-radius:14px}
+.rank.mine{box-shadow:inset 0 0 0 1.5px var(--lime)}
+.rank .p{font-family:var(--head);font-weight:700;font-size:16px;color:var(--muted)}
+.rank .n{font-weight:700;font-size:15px}
+.rank .v{font-family:var(--head);font-size:20px;font-weight:700}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{font-size:11px;color:var(--muted);font-weight:600;text-align:right;padding:6px 4px;text-transform:uppercase;letter-spacing:.05em}
+.tbl th:nth-child(2){text-align:left}
+.tbl td{padding:8px 4px;text-align:right;border-top:1px solid #1C2A23;font-variant-numeric:tabular-nums}
+.tbl td:first-child{width:34px;text-align:left;font-weight:700;border-left:3px solid transparent;padding-left:8px}
+.tbl td:nth-child(2){text-align:left}
+.tbl td.b{font-family:var(--head);font-weight:700}
+.cl td:first-child{border-left-color:#60A5FA}.el td:first-child{border-left-color:#F59E0B}.ecl td:first-child{border-left-color:#34D399}.rel td:first-child{border-left-color:#FB923C}.down td:first-child{border-left-color:#F87171}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted)}
+input,select{height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font:500 16px Inter,sans-serif;background:var(--bg);color:var(--ink);width:100%;min-width:0;-webkit-appearance:none;appearance:none}
+input[type=checkbox]{width:22px;height:22px;-webkit-appearance:auto;appearance:auto;accent-color:var(--lime)}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 18px) 19px,calc(100% - 13px) 19px;background-size:5px 5px;background-repeat:no-repeat;padding-right:32px}
+.btn{height:44px;border:0;border-radius:12px;padding:0 16px;font-weight:700;font-size:15px}
+.btn.primary{background:var(--lime);color:var(--bg)}
+.btn.ghost{background:var(--card2);color:var(--ink)}
+.btn.danger{background:#3A1515;color:#FCA5A5}
+.btn.small{height:36px;font-size:13px;padding:0 12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ok{color:var(--lime);font-weight:700}
+.bad{color:var(--red);font-weight:700}
+nav{position:fixed;left:0;right:0;bottom:0;background:#0E1813;border-top:1px solid #1F2D26;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav .in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:68px}
+nav button{border:0;background:transparent;color:var(--muted);font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+nav button[aria-current=page]{color:var(--lime);font-weight:700}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast.show{opacity:1}
+.center{min-height:80vh;display:flex;flex-direction:column;justify-content:center;gap:14px;text-align:left}
+.empty{color:var(--muted);text-align:center;padding:24px 0}
+.badge{font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--card2);color:var(--muted)}
+.live{color:#FCA5A5;font-weight:700}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#F87171;margin-right:5px;animation:p 1.4s infinite}
+@keyframes p{50%{opacity:.3}}
+</style>
+</head>
+<body>
+<main id="view"><div class="center"><div class="muted">Lade …</div></div></main>
+<nav id="nav" hidden><div class="in">
+  <button data-tab="tippen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 5h-5L8 10z"/></svg>Tippen</button>
+  <button data-tab="rangliste"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>Rangliste</button>
+  <button data-tab="tabelle"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Tabelle</button>
+  <button data-tab="bonus"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5h.01"/></svg>Fragen</button>
+  <button data-tab="profil"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Profil</button>
+</div></nav>
+<div class="toast" id="toast" role="status"></div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const V = () => $("view");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const TZ = "Europe/Berlin";
+const partsOf = (iso) => Object.fromEntries(new Intl.DateTimeFormat("de-DE", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+const kickoffText = (iso) => { const p = partsOf(iso); return `${p.weekday.replace(".", "")} ${p.hour}:${p.minute}`; };
+const dateText = (iso) => { const p = partsOf(iso); return `${p.weekday.replace(".", "")} ${p.day}.${p.month}. · ${p.hour}:${p.minute}`; };
+const toLocalInput = (iso) => { if (!iso) return ""; const d = new Date(iso); const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+const ARROW_L = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+const ARROW_R = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>';
+
+let me = null, tab = "tippen", md = null, rankMode = "gesamt", rankMd = null, openTips = new Set(), teamsCache = null;
+const pending = new Map();
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 1600); }
+async function call(method, url, body) {
+  const r = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 || r.status === 403 && j.reason === "notallowed") { gate(r.status, j); throw new Error("gate"); }
+  if (!r.ok) { toast(j.error || "Fehler"); throw new Error(j.error || "Fehler"); }
+  return j;
+}
+function gate(status, j) {
+  $("nav").hidden = true;
+  V().innerHTML = `<div class="center">
+    <div class="kicker">${esc(j.appName || "Tippspiel")}</div>
+    <h1>${status === 403 ? "Noch nicht freigeschaltet" : "Nicht angemeldet"}</h1>
+    ${status === 403 ? `<p class="muted" style="font-size:15px">Du bist als <b style="color:var(--ink)">${esc(j.email)}</b> angemeldet, diese Adresse ist aber noch nicht für die Tipprunde freigegeben. Sag dem Admin Bescheid – danach einfach neu laden.</p>`
+      : `<p class="muted" style="font-size:15px">${esc(j.error || "")}. Die App erwartet die Anmeldung über Cloudflare Access.</p>`}
+    <div style="display:flex;gap:8px"><button class="btn primary" onclick="location.reload()">Neu laden</button>${j.logout ? `<a class="btn ghost" style="display:flex;align-items:center;text-decoration:none" href="${esc(j.logout)}">Abmelden</a>` : ""}</div></div>`;
+}
+const teamHtml = (t, right) => `<div class="tname" style="${right ? "flex-direction:row-reverse" : ""}">${t.icon ? `<img src="${esc(t.icon)}" alt="" loading="lazy" onerror="this.remove()">` : ""}<span>${esc(t.short)}</span></div>`;
+
+// ---------- Tippen ----------
+async function showTippen() {
+  const d = await call("GET", `/api/matchday${md ? `?md=${md}` : ""}`);
+  md = d.md;
+  const deadline = d.nextDeadline ? `<div class="chip amber">Tippschluss ${esc(kickoffText(d.nextDeadline))}</div>`
+    : d.matches.some((m) => m.live) ? `<div class="chip red"><span class="dot"></span>Live</div>` : `<div class="chip gray">Spieltag gesperrt</div>`;
+  const st = d.me;
+  V().innerHTML = `
+  <div class="between"><div class="kicker">${esc(me.appName)}</div>${deadline}</div>
+  <div class="mdnav" style="margin-top:-4px"><h1 style="white-space:nowrap;flex:1">${d.md}. Spieltag</h1>
+    <button class="arrow" data-md="${d.md - 1}" ${d.md <= 1 ? "disabled" : ""} aria-label="Vorheriger Spieltag">${ARROW_L}</button>
+    <button class="arrow" data-md="${d.md + 1}" ${d.md >= d.maxMd ? "disabled" : ""} aria-label="Nächster Spieltag">${ARROW_R}</button></div>
+  ${d.md !== d.currentMd ? `<button class="linkbtn" data-md="${d.currentMd}" style="align-self:flex-start;margin-top:-6px">Zum aktuellen Spieltag (${d.currentMd}.)</button>` : ""}
+  <div class="stats">
+    <div><div class="v">${st ? st.rank + "." : "–"}</div><div class="l">Platz von ${st ? st.of : "–"}</div></div>
+    <div><div class="v">${st ? st.points : 0}</div><div class="l">Punkte</div></div>
+    <div><div class="v">${st && st.last != null ? "+" + st.last : "–"}</div><div class="l">${st && st.lastMd ? st.lastMd + ". Spieltag" : "letzter Spieltag"}</div></div>
+  </div>
+  <div class="between"><h2>${d.openCount ? "Deine Tipps" : "Ergebnisse"}</h2><div class="muted">${d.untipped ? `<span style="color:var(--amber);font-weight:700">${d.untipped} offen</span> · ` : ""}Exakt ${me.points.exact} · Diff. ${me.points.diff} · Tendenz ${me.points.tendency}</div></div>
+  ${d.matches.length ? d.matches.map(matchCard).join("") : `<div class="empty">Für diesen Spieltag gibt es noch keine Spiele.</div>`}
+  ${d.matches.some((m) => m.locked) ? `<div class="muted" style="text-align:center">Spieltag-Punkte bisher: <b class="pts">${d.mdPoints}</b></div>` : ""}`;
+}
+function matchCard(m) {
+  if (!m.locked) {
+    const t = m.myTip;
+    return `<div class="card match" data-id="${m.id}">
+      <div class="meta"><span>${esc(dateText(m.kickoff))}</span><span data-state>${t ? '<span class="ok">✓ getippt</span>' : "noch offen"}</span></div>
+      <div class="row">
+        <div class="side">${teamHtml(m.home)}<div class="steps"><button class="step" data-s="0" data-d="-1" aria-label="${esc(m.home.short)} ein Tor weniger">−</button><button class="step" data-s="0" data-d="1" aria-label="${esc(m.home.short)} ein Tor mehr">+</button></div></div>
+        <div class="score${t ? "" : " empty"}" data-score>${t ? `${t[0]}:${t[1]}` : "–:–"}</div>
+        <div class="side r">${teamHtml(m.away, true)}<div class="steps"><button class="step" data-s="1" data-d="-1" aria-label="${esc(m.away.short)} ein Tor weniger">−</button><button class="step" data-s="1" data-d="1" aria-label="${esc(m.away.short)} ein Tor mehr">+</button></div></div>
+      </div></div>`;
+  }
+  const r = m.result;
+  const status = m.live ? `<span class="live"><span class="dot"></span>Live</span>` : m.finished ? "Endstand" : r ? "läuft" : "angepfiffen";
+  const tip = m.myTip ? `${m.myTip[0]}:${m.myTip[1]}` : "kein Tipp";
+  const pts = m.myPoints != null ? `<span class="pts${m.myPoints ? "" : " zero"}">+${m.myPoints}</span>` : "";
+  const open = openTips.has(m.id);
+  return `<div class="card match">
+    <div class="meta"><span>${esc(dateText(m.kickoff))}</span><span>${status}</span></div>
+    <div class="row"><div class="side">${teamHtml(m.home)}</div><div class="score res">${r ? `${r.h}:${r.a}` : "–:–"}</div><div class="side r">${teamHtml(m.away, true)}</div></div>
+    <div class="tipline"><span>Dein Tipp: <b style="color:var(--ink)">${tip}</b> ${pts}</span>
+      ${m.tips && m.tips.length ? `<button class="linkbtn" data-others="${m.id}">${open ? "Ausblenden" : `Alle Tipps (${m.tips.length})`}</button>` : ""}</div>
+    ${open ? `<div class="others">${m.tips.map((t) => `<div class="${t.me ? "me" : ""}"><span>${esc(t.name)}</span><span>${t.tip[0]}:${t.tip[1]}${t.points != null ? ` · <b>${t.points}</b>` : ""}</span></div>`).join("")}</div>` : ""}
+  </div>`;
+}
+function stepTip(card, side, delta) {
+  const id = card.dataset.id;
+  const scoreEl = card.querySelector("[data-score]");
+  const cur = pending.get(id)?.tip || (scoreEl.textContent.includes("–") ? null : scoreEl.textContent.split(":").map(Number));
+  const tip = cur ? cur.slice() : [0, 0];
+  if (cur) tip[side] = Math.max(0, Math.min(20, tip[side] + delta));
+  else if (delta > 0) tip[side] = 1;
+  scoreEl.textContent = `${tip[0]}:${tip[1]}`;
+  scoreEl.classList.remove("empty");
+  card.querySelector("[data-state]").textContent = "speichert …";
+  const p = pending.get(id); if (p) clearTimeout(p.t);
+  pending.set(id, { tip, t: setTimeout(() => saveTip(id, tip, card), 450) });
+}
+async function saveTip(id, tip, card) {
+  try {
+    await call("PUT", "/api/tips", { matchId: id, h: tip[0], a: tip[1] });
+    if (pending.get(id)?.tip === tip) pending.delete(id);
+    card.querySelector("[data-state]").innerHTML = '<span class="ok">✓ gespeichert</span>';
+  } catch (e) { if (e.message !== "gate") { pending.delete(id); showTippen(); } }
+}
+
+// ---------- Rangliste ----------
+async function showRangliste() {
+  const d = await call("GET", `/api/ranking${rankMd ? `?md=${rankMd}` : ""}`);
+  rankMd = d.md;
+  const list = rankMode === "gesamt" ? d.overall : d.matchday;
+  V().innerHTML = `
+  <div><div class="kicker">${esc(me.appName)}</div><h1 style="margin-top:2px">Rangliste</h1></div>
+  <div class="seg"><button data-rank="gesamt" aria-pressed="${rankMode === "gesamt"}">Gesamt</button><button data-rank="spieltag" aria-pressed="${rankMode === "spieltag"}">Spieltag</button></div>
+  ${rankMode === "spieltag" ? `<div class="mdnav" style="justify-content:center"><button class="arrow" data-rmd="${d.md - 1}" ${d.md <= 1 ? "disabled" : ""} aria-label="Vorheriger Spieltag">${ARROW_L}</button><h2 style="min-width:120px;text-align:center">${d.md}. Spieltag</h2><button class="arrow" data-rmd="${d.md + 1}" ${d.md >= 34 ? "disabled" : ""} aria-label="Nächster Spieltag">${ARROW_R}</button></div>` : ""}
+  ${list.length ? list.map((r) => `<div class="rank${r.me ? " mine" : ""}">
+    <div class="p">${r.rank}.</div>
+    <div><div class="n">${esc(r.name)}${r.me ? ' <span class="badge">Du</span>' : ""}</div>
+    ${rankMode === "gesamt" ? `<div class="muted">${r.exact}× exakt · ${r.diff}× Diff. · ${r.tendency}× Tendenz${r.bonus ? ` · Bonus ${r.bonus}` : ""}${d.lastMd ? ` · zuletzt +${r.lastMd}` : ""}</div>` : ""}</div>
+    <div class="v">${r.points}</div></div>`).join("") : `<div class="empty">Noch keine Mitspieler.</div>`}`;
+}
+
+// ---------- Tabelle ----------
+async function showTabelle() {
+  const d = await call("GET", "/api/table");
+  const cls = (p) => (p <= 4 ? "cl" : p === 5 ? "el" : p === 6 ? "ecl" : p === 16 ? "rel" : p >= 17 ? "down" : "");
+  V().innerHTML = `
+  <div><div class="kicker">Bundesliga ${d.season}/${String(d.season + 1).slice(2)}</div><h1 style="margin-top:2px">Tabelle</h1></div>
+  <div class="card" style="padding:6px 4px">
+  ${d.rows.length ? `<table class="tbl"><thead><tr><th></th><th>Verein</th><th>Sp</th><th>Diff</th><th>Pkt</th></tr></thead><tbody>
+  ${d.rows.map((r) => `<tr class="${cls(r.pos)}"><td>${r.pos}</td><td>${teamHtml({ short: r.short, icon: r.icon })}</td><td>${r.played}</td><td>${r.diff > 0 ? "+" : ""}${r.diff}</td><td class="b">${r.points}</td></tr>`).join("")}
+  </tbody></table>` : `<div class="empty">Tabelle noch nicht verfügbar.</div>`}</div>
+  <div class="legend"><span><i style="background:#60A5FA"></i>Champions League</span><span><i style="background:#F59E0B"></i>Europa League</span><span><i style="background:#34D399"></i>Conference League</span><span><i style="background:#FB923C"></i>Relegation</span><span><i style="background:#F87171"></i>Abstieg</span></div>`;
+}
+
+// ---------- Zusatzfragen ----------
+async function showBonus() {
+  const d = await call("GET", "/api/bonus");
+  teamsCache = d.teams;
+  const teamSelect = (q) => `<select data-bonus="${q.id}"><option value="">– bitte wählen –</option>${d.teams.map((t) => `<option value="${t.id}" ${String(q.mine) === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>`;
+  V().innerHTML = `
+  <div><div class="kicker">${esc(me.appName)}</div><h1 style="margin-top:2px">Zusatzfragen</h1></div>
+  <div class="muted" style="font-size:13px">Für richtige Antworten gibt es Extrapunkte. Antworten sind bis zum Tippschluss der Frage änderbar und danach für alle sichtbar.</div>
+  ${d.questions.map((q) => `<div class="card">
+    <div class="between" style="align-items:flex-start"><h3>${esc(q.question)}</h3><span class="chip lime">${q.points} P</span></div>
+    ${q.locked ? `
+      <div class="muted" style="font-size:13px">Deine Antwort: <b style="color:var(--ink)">${esc(q.mineLabel || "keine")}</b>
+      ${q.answer ? (q.correct ? ` <span class="ok">✓ +${q.points}</span>` : ` <span class="bad">✗</span>`) : ""}</div>
+      ${q.answer ? `<div class="muted" style="font-size:13px">Lösung: <b style="color:var(--lime)">${esc(q.answer)}</b></div>` : `<div class="muted">Geschlossen – Auflösung folgt.</div>`}
+      ${q.all && q.all.length ? `<div class="others" style="border-top:1px solid var(--line);padding-top:8px">${q.all.map((a) => `<div class="${a.me ? "me" : ""}"><span>${esc(a.name)}</span><span>${esc(a.value)}${q.answer ? (a.correct ? " ✓" : "") : ""}</span></div>`).join("")}</div>` : ""}`
+    : `${q.kind === "team" ? teamSelect(q) : `<input data-bonus="${q.id}" value="${esc(q.mine || "")}" placeholder="Deine Antwort" enterkeyhint="done">`}
+      <div class="muted">${q.deadline ? `Tippschluss ${esc(dateText(q.deadline))}` : "Offen, bis der Admin die Frage schließt"}</div>`}
+  </div>`).join("") || `<div class="empty">Noch keine Zusatzfragen.</div>`}`;
+}
+
+// ---------- Profil & Verwaltung ----------
+async function showProfil() {
+  let admin = "";
+  if (me.admin) {
+    const [players, bonus] = await Promise.all([call("GET", "/api/admin/players"), call("GET", "/api/bonus")]);
+    teamsCache = bonus.teams;
+    const ansField = (q) => q.kind === "team"
+      ? `<select data-qf="answer"><option value="">– noch offen –</option>${bonus.teams.map((t) => `<option value="${t.id}" ${q.answerRaw === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>`
+      : `<input data-qf="answer" value="${esc(q.answerRaw || "")}" placeholder="Lösung (mehrere mit | trennen)">`;
+    admin = `
+    <h2 style="margin-top:10px">Mitspieler <span class="badge">${players.length}</span></h2>
+    <div class="card">
+      <label class="f">E-Mail-Adresse(n)<input id="newmail" type="email" inputmode="email" autocomplete="off" placeholder="name@beispiel.de" multiple></label>
+      <label class="f">Anzeigename (optional)<input id="newname" placeholder="z. B. Markus"></label>
+      <button class="btn primary" id="addplayer">Freischalten</button>
+      <div class="muted">Mehrere Adressen mit Komma trennen. Nur freigeschaltete Adressen kommen nach dem Code-Login in die App.</div>
+    </div>
+    ${players.map((p) => `<div class="card" data-player="${esc(p.email)}">
+      <div class="between"><input data-pf="name" value="${esc(p.name)}" aria-label="Name" style="flex:1"><span class="badge">${p.points} P</span></div>
+      <div class="muted">${esc(p.email)}</div>
+      <div class="between"><label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600"><input type="checkbox" data-pf="admin" ${p.admin ? "checked" : ""} ${p.fixedAdmin ? "disabled" : ""}> Admin${p.fixedAdmin ? " (fest)" : ""}</label>
+      ${p.email !== me.email ? `<button class="btn danger small" data-delplayer>Entfernen</button>` : ""}</div></div>`).join("")}
+    <h2 style="margin-top:10px">Zusatzfragen verwalten</h2>
+    ${bonus.questions.map((q) => `<div class="card" data-q="${q.id}">
+      <input data-qf="question" value="${esc(q.question)}" aria-label="Frage">
+      <div class="grid2"><label class="f">Antwort<select data-qf="kind"><option value="team" ${q.kind === "team" ? "selected" : ""}>Mannschaft</option><option value="text" ${q.kind === "text" ? "selected" : ""}>Freitext</option></select></label>
+      <label class="f">Punkte<input data-qf="points" type="number" inputmode="numeric" min="0" max="50" value="${q.points}"></label></div>
+      <label class="f">Tippschluss (leer = offen)<input data-qf="deadline" type="datetime-local" value="${toLocalInput(q.deadline)}"></label>
+      <label class="f">Lösung (vergibt die Punkte)${ansField(q)}</label>
+      <div class="between"><button class="btn primary small" data-saveq>Speichern</button><button class="btn danger small" data-delq>Löschen</button></div></div>`).join("")}
+    <div class="card"><h3>Neue Frage</h3>
+      <input id="nq" placeholder="z. B. Wer gewinnt den DFB-Pokal?">
+      <div class="grid2"><select id="nqkind"><option value="team">Mannschaft</option><option value="text">Freitext</option></select><input id="nqpts" type="number" inputmode="numeric" value="5" aria-label="Punkte"></div>
+      <button class="btn ghost" id="addq">Frage anlegen</button></div>
+    <button class="btn ghost" id="refresh">Spieldaten jetzt neu laden</button>`;
+  }
+  V().innerHTML = `
+  <div><div class="kicker">${esc(me.appName)}</div><h1 style="margin-top:2px">Profil</h1></div>
+  <div class="card">
+    <label class="f">Dein Name in der Rangliste<input id="myname" value="${esc(me.name)}"></label>
+    <button class="btn primary" id="savename">Speichern</button>
+    <div class="muted">Angemeldet als ${esc(me.email)}</div>
+  </div>
+  <div class="card"><h3>Punkte</h3>
+    <div class="muted" style="font-size:13px;line-height:1.6">Exaktes Ergebnis: <b style="color:var(--ink)">${me.points.exact}</b> · Richtige Tordifferenz: <b style="color:var(--ink)">${me.points.diff}</b> · Richtige Tendenz: <b style="color:var(--ink)">${me.points.tendency}</b><br>Tipps sind bis zum Anpfiff des jeweiligen Spiels änderbar. Danach siehst du die Tipps der anderen.</div></div>
+  ${me.logout ? `<a class="btn ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(me.logout)}">Abmelden</a>` : ""}
+  ${admin}`;
+}
+
+// ---------- Ereignisse ----------
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  try {
+    const step = b.closest(".step") && b.closest("[data-id]");
+    if (step) return stepTip(step, Number(b.dataset.s), Number(b.dataset.d));
+    if (b.dataset.md) { md = Number(b.dataset.md); return showTippen(); }
+    if (b.dataset.others) { openTips.has(b.dataset.others) ? openTips.delete(b.dataset.others) : openTips.add(b.dataset.others); return showTippen(); }
+    if (b.dataset.rank) { rankMode = b.dataset.rank; return showRangliste(); }
+    if (b.dataset.rmd) { rankMd = Number(b.dataset.rmd); return showRangliste(); }
+    if (b.closest("nav")) { tab = b.dataset.tab; location.hash = tab; return go(); }
+    if (b.id === "savename") { const r = await call("PUT", "/api/me", { name: $("myname").value }); me.name = r.name; return toast("Gespeichert"); }
+    if (b.id === "addplayer") { const r = await call("POST", "/api/admin/players", { email: $("newmail").value, name: $("newname").value }); toast(r.added === 1 ? "Freigeschaltet" : `${r.added} freigeschaltet`); return showProfil(); }
+    if (b.hasAttribute("data-delplayer")) { const c = b.closest("[data-player]"); if (!confirm(`${c.dataset.player} entfernen? Alle Tipps dieser Person werden gelöscht.`)) return; await call("DELETE", `/api/admin/players/${encodeURIComponent(c.dataset.player)}`); return showProfil(); }
+    if (b.hasAttribute("data-saveq")) {
+      const c = b.closest("[data-q]"); const f = (k) => c.querySelector(`[data-qf="${k}"]`).value;
+      const dl = f("deadline");
+      await call("PUT", `/api/admin/bonus/${c.dataset.q}`, { question: f("question"), kind: f("kind"), points: f("points"), deadline: dl ? new Date(dl).toISOString() : null, answer: f("answer") });
+      toast("Gespeichert"); return showProfil();
+    }
+    if (b.hasAttribute("data-delq")) { const c = b.closest("[data-q]"); if (!confirm("Frage und alle Antworten löschen?")) return; await call("DELETE", `/api/admin/bonus/${c.dataset.q}`); return showProfil(); }
+    if (b.id === "addq") { await call("POST", "/api/admin/bonus", { question: $("nq").value, kind: $("nqkind").value, points: $("nqpts").value }); toast("Angelegt"); return showProfil(); }
+    if (b.id === "refresh") { const r = await call("POST", "/api/admin/refresh"); return toast(`${r.matches} Spiele geladen`); }
+  } catch {}
+});
+document.addEventListener("change", async (e) => {
+  const el = e.target;
+  try {
+    if (el.dataset.bonus) { await call("PUT", `/api/bonus/${el.dataset.bonus}`, { value: el.value }); return toast("Antwort gespeichert"); }
+    const pc = el.closest("[data-player]");
+    if (pc && el.dataset.pf) { await call("PUT", `/api/admin/players/${encodeURIComponent(pc.dataset.player)}`, { [el.dataset.pf]: el.type === "checkbox" ? el.checked : el.value }); return toast("Gespeichert"); }
+    if (el.dataset.qf === "kind") { const c = el.closest("[data-q]"); await call("PUT", `/api/admin/bonus/${c.dataset.q}`, { kind: el.value, answer: "" }); return showProfil(); }
+  } catch {}
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input[data-bonus]")) e.target.blur(); });
+
+async function go() {
+  document.querySelectorAll("nav button").forEach((b) => (b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  window.scrollTo(0, 0);
+  try {
+    if (tab === "tippen") await showTippen();
+    if (tab === "rangliste") await showRangliste();
+    if (tab === "tabelle") await showTabelle();
+    if (tab === "bonus") await showBonus();
+    if (tab === "profil") await showProfil();
+  } catch (e) {
+    if (e.message !== "gate") V().innerHTML = `<div class="center"><h1>Hoppla</h1><p class="muted" style="font-size:15px">${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">Neu laden</button></div>`;
+  }
+}
+async function start() {
+  try { me = await call("GET", "/api/me"); } catch { return; }
+  document.title = me.appName;
+  $("nav").hidden = false;
+  tab = ["tippen", "rangliste", "tabelle", "bonus", "profil"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "tippen";
+  go();
+  // Live-Spiele automatisch aktualisieren
+  setInterval(() => { if (document.visibilityState === "visible" && tab === "tippen" && !pending.size && document.querySelector(".live")) showTippen().catch(() => {}); }, 60000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !pending.size && !document.activeElement.matches("input,select")) go(); });
+}
+start();
+</script>
+</body>
+</html>
