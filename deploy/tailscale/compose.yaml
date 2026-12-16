@@ -1,0 +1,65 @@
+# Tippspiel im Tailscale-Netz (Testbetrieb)
+#
+# In Dockge: Stack "tippspiel" → Bearbeiten → diesen Text oben ins Feld
+# "compose.yaml" einfügen. Die Werte aus ".env.example" kommen unten ins
+# Feld ".env" (dort den echten Tailscale-Auth-Key eintragen).
+#
+# Danach ist die App für alle Geräte in deinem Tailscale-Netz erreichbar unter
+#   https://tippspiel.<dein-tailnet>.ts.net
+# und im Heimnetz weiterhin unter http://192.168.1.99:8094
+#
+# Update der App: in Dockge "Aktualisieren" und danach "Deployen" klicken.
+
+services:
+  # Eigenes Tailscale-Gerät "tippspiel" mit HTTPS-Zertifikat
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: tippspiel-tailscale
+    hostname: ${TS_HOSTNAME:-tippspiel}
+    restart: unless-stopped
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY:?TS_AUTHKEY fehlt in der .env}
+      - TS_HOSTNAME=${TS_HOSTNAME:-tippspiel}
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=true
+      - TS_AUTH_ONCE=true
+      - TS_SERVE_CONFIG=/config/serve.json
+    configs:
+      - source: serve
+        target: /config/serve.json
+    volumes:
+      # Anmeldung bei Tailscale bleibt hier gespeichert (der Key wird nur einmal gebraucht)
+      - ./tailscale:/var/lib/tailscale
+    ports:
+      # Zugriff im Heimnetz wie bisher. Zeile löschen, wenn nicht mehr gebraucht.
+      - "8094:3000"
+
+  tippspiel:
+    image: ghcr.io/awengefeld90/tippspiel:latest
+    container_name: tippspiel
+    restart: unless-stopped
+    # Teilt sich das Netzwerk mit dem Tailscale-Container
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
+    environment:
+      - TZ=Europe/Berlin
+      - APP_NAME=${APP_NAME:-Tipprunde Wengefeld}
+      - ADMIN_EMAILS=${ADMIN_EMAILS}
+      # Testbetrieb ohne Login. Nur weil das Tailnet privat ist. Nie öffentlich so betreiben.
+      - AUTH_MODE=dev
+    volumes:
+      - ./data:/data
+
+# Tailscale leitet HTTPS (Port 443) an die App weiter (Port 3000)
+configs:
+  serve:
+    content: |
+      {
+        "TCP": { "443": { "HTTPS": true } },
+        "Web": {
+          "$${TS_CERT_DOMAIN}:443": {
+            "Handlers": { "/": { "Proxy": "http://127.0.0.1:3000" } }
+          }
+        }
+      }

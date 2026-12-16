@@ -52,6 +52,18 @@ Auf dem iPhone: Teilen → *Zum Home-Bildschirm*.
 
 **Update:** Bei jedem Push auf `main` baut GitHub Actions `ghcr.io/awengefeld90/tippspiel:latest`. In Dockge **Aktualisieren → Deployen**.
 
+## Testbetrieb im Tailscale-Netz
+
+Vorlage: [`deploy/tailscale/compose.yaml`](deploy/tailscale/compose.yaml) und [`deploy/tailscale/.env.example`](deploy/tailscale/.env.example).
+Ein Tailscale-Container meldet sich als eigenes Gerät `tippspiel` im Tailnet an und leitet HTTPS an die App weiter.
+Die App ist dann unter `https://tippspiel.<dein-tailnet>.ts.net` erreichbar (im Heimnetz weiter über Port 8094).
+
+1. Tailscale-Adminkonsole → **DNS**: *MagicDNS* und *HTTPS Certificates* aktivieren.
+2. **Settings → Keys → Generate auth key…** (nicht wiederverwendbar, nicht „Ephemeral“) → Key in Dockge in die `.env` bei `TS_AUTHKEY`.
+3. Stack deployen. In **Machines** beim Gerät `tippspiel` → *Disable key expiry*.
+
+Läuft mit `AUTH_MODE=dev`, also ohne Login. Das ist nur in Ordnung, weil das Tailnet privat ist.
+
 ## Einstellungen (Umgebungsvariablen)
 
 | Variable | Bedeutung | Standard |
