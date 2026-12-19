@@ -1,0 +1,23 @@
+# Einstellungen für den Cloudflare Worker.
+# Deployt wird automatisch von GitHub Actions bei jedem Merge nach main.
+# Die persönlichen Werte (ADMIN_EMAILS, CF_TEAM_DOMAIN, CF_AUD) kommen aus den
+# GitHub-Variablen und werden beim Deploy unten als [vars] angehängt.
+
+name = "tippspiel"
+main = "worker.mjs"
+compatibility_date = "2025-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[durable_objects.bindings]]
+name = "TIPPSPIEL"
+class_name = "Tippspiel"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Tippspiel"]
+
+[observability]
+enabled = true

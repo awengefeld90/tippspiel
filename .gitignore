@@ -1,3 +1,4 @@
 data/
 *.zip
 node_modules/
+.wrangler/

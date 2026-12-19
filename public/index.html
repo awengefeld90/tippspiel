@@ -297,7 +297,13 @@ async function showProfil() {
       <input id="nq" placeholder="z. B. Wer gewinnt den DFB-Pokal?">
       <div class="grid2"><select id="nqkind"><option value="team">Mannschaft</option><option value="text">Freitext</option></select><input id="nqpts" type="number" inputmode="numeric" value="5" aria-label="Punkte"></div>
       <button class="btn ghost" id="addq">Frage anlegen</button></div>
-    <button class="btn ghost" id="refresh">Spieldaten jetzt neu laden</button>`;
+    <button class="btn ghost" id="refresh">Spieldaten jetzt neu laden</button>
+    <h2 style="margin-top:10px">Sicherung</h2>
+    <div class="card">
+      <a class="btn ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="/api/admin/export" download>Sicherung herunterladen</a>
+      <label class="btn ghost" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Sicherung einspielen<input id="importfile" type="file" accept="application/json,.json" hidden></label>
+      <div class="muted">Enthält Mitspieler, Tipps und Zusatzfragen. Beim Einspielen werden alle aktuellen Daten ersetzt.</div>
+    </div>`;
   }
   V().innerHTML = `
   <div><div class="kicker">${esc(me.appName)}</div><h1 style="margin-top:2px">Profil</h1></div>
@@ -309,7 +315,8 @@ async function showProfil() {
   <div class="card"><h3>Punkte</h3>
     <div class="muted" style="font-size:13px;line-height:1.6">Exaktes Ergebnis: <b style="color:var(--ink)">${me.points.exact}</b> · Richtige Tordifferenz: <b style="color:var(--ink)">${me.points.diff}</b> · Richtige Tendenz: <b style="color:var(--ink)">${me.points.tendency}</b><br>Tipps sind bis zum Anpfiff des jeweiligen Spiels änderbar. Danach siehst du die Tipps der anderen.</div></div>
   ${me.logout ? `<a class="btn ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(me.logout)}">Abmelden</a>` : ""}
-  ${admin}`;
+  ${admin}
+  ${me.version || me.env ? `<div class="muted" style="text-align:center;font-size:12px">${esc([me.env, me.version && `Version ${me.version}`].filter(Boolean).join(" · "))}</div>` : ""}`;
 }
 
 // ---------- Ereignisse ----------
@@ -340,6 +347,12 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", async (e) => {
   const el = e.target;
   try {
+    if (el.id === "importfile" && el.files[0]) {
+      const text = await el.files[0].text(); el.value = "";
+      let data; try { data = JSON.parse(text); } catch { return toast("Datei ist keine Sicherung"); }
+      if (!confirm("Alle aktuellen Daten durch die Sicherung ersetzen?")) return;
+      const r = await call("POST", "/api/admin/import", data); toast(`Eingespielt: ${r.players} Mitspieler`); return showProfil();
+    }
     if (el.dataset.bonus) { await call("PUT", `/api/bonus/${el.dataset.bonus}`, { value: el.value }); return toast("Antwort gespeichert"); }
     const pc = el.closest("[data-player]");
     if (pc && el.dataset.pf) { await call("PUT", `/api/admin/players/${encodeURIComponent(pc.dataset.player)}`, { [el.dataset.pf]: el.type === "checkbox" ? el.checked : el.value }); return toast("Gespeichert"); }
