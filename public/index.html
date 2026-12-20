@@ -30,6 +30,7 @@ a{color:var(--lime)}
 .chip.amber{background:#2A1F0B;color:var(--amber)}
 .chip.lime{background:#22320F;color:var(--lime)}
 .chip.red{background:#3A1515;color:#FCA5A5}
+.feed{background:#2A1F0B;color:var(--amber);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.4}
 .chip.gray{background:var(--card2);color:var(--muted)}
 .mdnav{display:flex;align-items:center;gap:6px}
 .arrow{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:transparent;display:flex;align-items:center;justify-content:center}
@@ -125,6 +126,7 @@ const toLocalInput = (iso) => { if (!iso) return ""; const d = new Date(iso); co
 const ARROW_L = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
 const ARROW_R = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>';
 
+let feedStale = null; // Stand der Spieldaten, wenn OpenLigaDB gerade ausfällt
 let me = null, tab = "tippen", md = null, rankMode = "gesamt", rankMd = null, openTips = new Set(), teamsCache = null;
 const pending = new Map();
 
@@ -132,6 +134,7 @@ function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add
 async function call(method, url, body) {
   const r = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" });
   const j = await r.json().catch(() => ({}));
+  if (url.startsWith("/api/") && method === "GET") feedStale = r.headers.get("x-feed-stale");
   if (r.status === 401 || r.status === 403 && j.reason === "notallowed") { gate(r.status, j); throw new Error("gate"); }
   if (!r.ok) { toast(j.error || "Fehler"); throw new Error(j.error || "Fehler"); }
   return j;
@@ -370,6 +373,10 @@ async function go() {
     if (tab === "tabelle") await showTabelle();
     if (tab === "bonus") await showBonus();
     if (tab === "profil") await showProfil();
+    if (feedStale && tab !== "profil") {
+      const p = partsOf(feedStale);
+      V().insertAdjacentHTML("afterbegin", `<div class="feed" role="status">Die Spieldaten (OpenLigaDB) sind gerade nicht erreichbar. Angezeigt wird der Stand von ${esc(p.weekday.replace(".", ""))} ${p.hour}:${p.minute} Uhr. Tippen geht trotzdem.</div>`);
+    }
   } catch (e) {
     if (e.message !== "gate") V().innerHTML = `<div class="center"><h1>Hoppla</h1><p class="muted" style="font-size:15px">${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">Neu laden</button></div>`;
   }

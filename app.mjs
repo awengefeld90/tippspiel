@@ -63,6 +63,7 @@ export function createApp({ env = {}, platform = "node", store, assets }) {
     return out;
   }
   let db = null;
+  let tableCache = { t: 0, rows: [] };
   let matchCache = { t: 0, season: SEASON, matches: [] };
   let ready = null;
   const save = () => store.save(db);
@@ -72,7 +73,10 @@ export function createApp({ env = {}, platform = "node", store, assets }) {
       db = fresh(raw);
       if (!raw) await save();
       const c = await store.loadCache();
-      if (c && c.season === SEASON && Array.isArray(c.matches)) matchCache = c;
+      if (c && c.season === SEASON && Array.isArray(c.matches)) {
+        matchCache = { t: c.t || 0, season: SEASON, matches: c.matches };
+        if (c.table && Array.isArray(c.table.rows)) tableCache = c.table;
+      }
     })().catch((err) => { ready = null; throw err; });
     return ready;
   }
@@ -156,14 +160,42 @@ export function createApp({ env = {}, platform = "node", store, assets }) {
   }
 
   // ---------- OpenLigaDB ----------
-  let tableCache = { t: 0, rows: [] };
+  // Fällt OpenLigaDB aus (z. B. Fehler 503), läuft die App mit dem zuletzt
+  // gespeicherten Stand weiter und zeigt einen Hinweis an. Neue Versuche gibt es
+  // dann höchstens einmal pro Minute, damit wir den Dienst nicht zusätzlich belasten.
   let loading = null;
+  let tableLoading = null;
+  const RETRY_MS = 60e3;
+  const feed = { failedAt: 0, error: "" };
+  const backoff = () => feed.failedAt && Date.now() - feed.failedAt < RETRY_MS;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const unavailable = () => Object.assign(new Error("Die Spieldaten (OpenLigaDB) sind gerade nicht erreichbar. Bitte in ein paar Minuten noch einmal versuchen."), { status: 503 });
 
   async function getJson(url) {
-    const r = await fetch(url, { headers: { accept: "application/json", "user-agent": "tippspiel-selfhosted/1.0" }, signal: AbortSignal.timeout(15000) });
-    if (!r.ok) throw new Error(`OpenLigaDB antwortet ${r.status}`);
-    return r.json();
+    let last;
+    for (let i = 0; i < 2; i++) {
+      if (i) await wait(1500); // einmal kurz nachfassen, viele Aussetzer sind nach Sekunden vorbei
+      try {
+        const r = await fetch(url, { headers: { accept: "application/json", "user-agent": "tippspiel-selfhosted/1.0" }, signal: AbortSignal.timeout(15000) });
+        if (r.ok) {
+          const j = await r.json();
+          feed.failedAt = 0; feed.error = "";
+          return j;
+        }
+        last = new Error(`OpenLigaDB antwortet ${r.status}`);
+        if (r.status < 500 && r.status !== 429) break; // 4xx: Nachfassen hilft nicht
+      } catch (err) {
+        last = err.name === "TimeoutError" ? new Error("OpenLigaDB antwortet nicht (Zeitüberschreitung)") : err;
+      }
+    }
+    feed.failedAt = Date.now(); feed.error = last.message;
+    throw last;
   }
+  // Stand der Spieldaten, wenn OpenLigaDB gerade nicht erreichbar ist (sonst null)
+  const staleInfo = () => (feed.failedAt && matchCache.t ? new Date(matchCache.t).toISOString() : null);
+  const saveCache = async () => {
+    try { await store.saveCache({ ...matchCache, table: tableCache }); } catch (err) { console.error("Cache:", err.message); }
+  };
   const utc = (s) => (s ? (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s) ? s : s + "Z") : null);
   const team = (t) => ({ id: t.teamId, name: t.teamName, short: t.shortName || t.teamName, icon: t.teamIconUrl || "" });
   function resultOf(m) {
@@ -191,14 +223,16 @@ export function createApp({ env = {}, platform = "node", store, assets }) {
     const age = Date.now() - matchCache.t;
     const ttl = hot(matchCache.matches) ? 60e3 : 15 * 60e3;
     if (!force && matchCache.matches.length && age < ttl) return matchCache.matches;
+    if (!force && matchCache.matches.length && backoff()) return matchCache.matches;
+    if (!force && !matchCache.matches.length && backoff()) throw unavailable();
     if (!loading) {
       loading = getJson(`${OLDB}/getmatchdata/${LEAGUE}/${SEASON}`)
         .then(async (list) => {
           matchCache = { t: Date.now(), season: SEASON, matches: (list || []).map(normalize).sort((a, b) => a.kickoff.localeCompare(b.kickoff)) };
           recompute();
-          try { await store.saveCache(matchCache); } catch (err) { console.error("Cache:", err.message); }
+          await saveCache();
         })
-        .catch((err) => { console.error("OpenLigaDB:", err.message); if (!matchCache.matches.length) throw err; })
+        .catch((err) => { console.error("OpenLigaDB:", err.message); if (!matchCache.matches.length) throw unavailable(); })
         .finally(() => { loading = null; });
     }
     // Ohne Daten (erster Start) oder bei „neu laden“ warten, sonst sofort mit dem Zwischenstand antworten
@@ -207,14 +241,39 @@ export function createApp({ env = {}, platform = "node", store, assets }) {
   }
   async function table() {
     if (tableCache.rows.length && Date.now() - tableCache.t < (hot(matchCache.matches) ? 120e3 : 15 * 60e3)) return tableCache.rows;
-    try {
-      const rows = await getJson(`${OLDB}/getbltable/${LEAGUE}/${SEASON}`);
-      tableCache = { t: Date.now(), rows: (rows || []).map((r, i) => ({
-        pos: i + 1, id: r.teamInfoId, name: r.teamName, short: r.shortName || r.teamName, icon: r.teamIconUrl || "",
-        played: r.matches, won: r.won, draw: r.draw, lost: r.lost, goals: r.goals, against: r.opponentGoals, diff: r.goalDiff, points: r.points,
-      })) };
-    } catch (err) { if (!tableCache.rows.length) throw err; }
-    return tableCache.rows;
+    if (!backoff()) {
+      tableLoading ||= getJson(`${OLDB}/getbltable/${LEAGUE}/${SEASON}`)
+        .then(async (rows) => {
+          tableCache = { t: Date.now(), rows: (rows || []).map((r, i) => ({
+            pos: i + 1, id: r.teamInfoId, name: r.teamName, short: r.shortName || r.teamName, icon: r.teamIconUrl || "",
+            played: r.matches, won: r.won, draw: r.draw, lost: r.lost, goals: r.goals, against: r.opponentGoals, diff: r.goalDiff, points: r.points,
+          })) };
+          await saveCache();
+        })
+        .catch((err) => console.error("OpenLigaDB (Tabelle):", err.message))
+        .finally(() => { tableLoading = null; });
+      await tableLoading;
+    }
+    if (tableCache.rows.length) return tableCache.rows;
+    // Noch nie eine Tabelle bekommen: selbst aus den gespeicherten Ergebnissen berechnen
+    const own = tableFromMatches(matchCache.matches);
+    if (own.length) return own;
+    throw unavailable();
+  }
+  function tableFromMatches(ms) {
+    const map = new Map();
+    const row = (t) => map.get(t.id) || map.set(t.id, { id: t.id, name: t.name, short: t.short, icon: t.icon, played: 0, won: 0, draw: 0, lost: 0, goals: 0, against: 0 }).get(t.id);
+    for (const m of ms) {
+      const h = row(m.home), a = row(m.away);
+      if (!m.finished || !m.result) continue;
+      const { h: gh, a: ga } = m.result;
+      h.played++; a.played++; h.goals += gh; h.against += ga; a.goals += ga; a.against += gh;
+      if (gh > ga) { h.won++; a.lost++; } else if (gh < ga) { a.won++; h.lost++; } else { h.draw++; a.draw++; }
+    }
+    return [...map.values()]
+      .map((r) => ({ ...r, diff: r.goals - r.against, points: r.won * 3 + r.draw }))
+      .sort((x, y) => y.points - x.points || y.diff - x.diff || y.goals - x.goals || x.name.localeCompare(y.name, "de"))
+      .map((r, i) => ({ pos: i + 1, ...r }));
   }
   const started = (m) => Date.parse(m.kickoff) <= Date.now();
   const isLive = (m) => started(m) && !m.finished && Date.now() - Date.parse(m.kickoff) < 150 * 60e3;
@@ -465,7 +524,9 @@ export function createApp({ env = {}, platform = "node", store, assets }) {
         if (m === "DELETE") { db.bonus = db.bonus.filter((x) => x !== q); delete db.bonusTips[q.id]; await save(); recompute(); return send(200, { ok: true }); }
       }
       if (p === "/api/admin/refresh" && m === "POST") {
-        await matches(true); tableCache.t = 0;
+        await matches(true);
+        if (feed.failedAt) return send(503, { error: `${feed.error}. Die App zeigt weiter den gespeicherten Stand.` });
+        tableCache.t = 0;
         return send(200, { ok: true, matches: matchCache.matches.length });
       }
 
@@ -507,7 +568,10 @@ export function createApp({ env = {}, platform = "node", store, assets }) {
       if (!email) return send(401, { error: "Nicht angemeldet", reason: "auth" });
       const me = await playerFor(email);
       if (!me) return send(403, { error: "Noch nicht freigeschaltet", reason: "notallowed", email, appName: APP_NAME, logout: LOGOUT });
-      return await api(req, url, me);
+      const res = await api(req, url, me);
+      const stale = staleInfo();
+      if (stale) res.headers.set("x-feed-stale", stale);
+      return res;
     } catch (err) {
       if (err.status) return send(err.status, { error: err.message });
       console.error(err);
