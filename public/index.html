@@ -30,6 +30,7 @@ a{color:var(--lime)}
 .chip.amber{background:#2A1F0B;color:var(--amber)}
 .chip.lime{background:#22320F;color:var(--lime)}
 .chip.red{background:#3A1515;color:#FCA5A5}
+.feed{background:#2A1F0B;color:var(--amber);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.4}
 .chip.gray{background:var(--card2);color:var(--muted)}
 .mdnav{display:flex;align-items:center;gap:6px}
 .arrow{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:transparent;display:flex;align-items:center;justify-content:center}
@@ -125,6 +126,7 @@ const toLocalInput = (iso) => { if (!iso) return ""; const d = new Date(iso); co
 const ARROW_L = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
 const ARROW_R = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>';
 
+let feedStale = null; // Stand der Spieldaten, wenn OpenLigaDB gerade ausfällt
 let me = null, tab = "tippen", md = null, rankMode = "gesamt", rankMd = null, openTips = new Set(), teamsCache = null;
 const pending = new Map();
 
@@ -132,6 +134,7 @@ function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add
 async function call(method, url, body) {
   const r = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" });
   const j = await r.json().catch(() => ({}));
+  if (url.startsWith("/api/") && method === "GET") feedStale = r.headers.get("x-feed-stale");
   if (r.status === 401 || r.status === 403 && j.reason === "notallowed") { gate(r.status, j); throw new Error("gate"); }
   if (!r.ok) { toast(j.error || "Fehler"); throw new Error(j.error || "Fehler"); }
   return j;
@@ -297,7 +300,13 @@ async function showProfil() {
       <input id="nq" placeholder="z. B. Wer gewinnt den DFB-Pokal?">
       <div class="grid2"><select id="nqkind"><option value="team">Mannschaft</option><option value="text">Freitext</option></select><input id="nqpts" type="number" inputmode="numeric" value="5" aria-label="Punkte"></div>
       <button class="btn ghost" id="addq">Frage anlegen</button></div>
-    <button class="btn ghost" id="refresh">Spieldaten jetzt neu laden</button>`;
+    <button class="btn ghost" id="refresh">Spieldaten jetzt neu laden</button>
+    <h2 style="margin-top:10px">Sicherung</h2>
+    <div class="card">
+      <a class="btn ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="/api/admin/export" download>Sicherung herunterladen</a>
+      <label class="btn ghost" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Sicherung einspielen<input id="importfile" type="file" accept="application/json,.json" hidden></label>
+      <div class="muted">Enthält Mitspieler, Tipps und Zusatzfragen. Beim Einspielen werden alle aktuellen Daten ersetzt.</div>
+    </div>`;
   }
   V().innerHTML = `
   <div><div class="kicker">${esc(me.appName)}</div><h1 style="margin-top:2px">Profil</h1></div>
@@ -309,7 +318,8 @@ async function showProfil() {
   <div class="card"><h3>Punkte</h3>
     <div class="muted" style="font-size:13px;line-height:1.6">Exaktes Ergebnis: <b style="color:var(--ink)">${me.points.exact}</b> · Richtige Tordifferenz: <b style="color:var(--ink)">${me.points.diff}</b> · Richtige Tendenz: <b style="color:var(--ink)">${me.points.tendency}</b><br>Tipps sind bis zum Anpfiff des jeweiligen Spiels änderbar. Danach siehst du die Tipps der anderen.</div></div>
   ${me.logout ? `<a class="btn ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(me.logout)}">Abmelden</a>` : ""}
-  ${admin}`;
+  ${admin}
+  ${me.version || me.env ? `<div class="muted" style="text-align:center;font-size:12px">${esc([me.env, me.version && `Version ${me.version}`].filter(Boolean).join(" · "))}</div>` : ""}`;
 }
 
 // ---------- Ereignisse ----------
@@ -340,6 +350,12 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", async (e) => {
   const el = e.target;
   try {
+    if (el.id === "importfile" && el.files[0]) {
+      const text = await el.files[0].text(); el.value = "";
+      let data; try { data = JSON.parse(text); } catch { return toast("Datei ist keine Sicherung"); }
+      if (!confirm("Alle aktuellen Daten durch die Sicherung ersetzen?")) return;
+      const r = await call("POST", "/api/admin/import", data); toast(`Eingespielt: ${r.players} Mitspieler`); return showProfil();
+    }
     if (el.dataset.bonus) { await call("PUT", `/api/bonus/${el.dataset.bonus}`, { value: el.value }); return toast("Antwort gespeichert"); }
     const pc = el.closest("[data-player]");
     if (pc && el.dataset.pf) { await call("PUT", `/api/admin/players/${encodeURIComponent(pc.dataset.player)}`, { [el.dataset.pf]: el.type === "checkbox" ? el.checked : el.value }); return toast("Gespeichert"); }
@@ -357,6 +373,10 @@ async function go() {
     if (tab === "tabelle") await showTabelle();
     if (tab === "bonus") await showBonus();
     if (tab === "profil") await showProfil();
+    if (feedStale && tab !== "profil") {
+      const p = partsOf(feedStale);
+      V().insertAdjacentHTML("afterbegin", `<div class="feed" role="status">Die Spieldaten (OpenLigaDB) sind gerade nicht erreichbar. Angezeigt wird der Stand von ${esc(p.weekday.replace(".", ""))} ${p.hour}:${p.minute} Uhr. Tippen geht trotzdem.</div>`);
+    }
   } catch (e) {
     if (e.message !== "gate") V().innerHTML = `<div class="center"><h1>Hoppla</h1><p class="muted" style="font-size:15px">${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">Neu laden</button></div>`;
   }

@@ -1,0 +1,94 @@
+# Ablauf:
+#  • Push auf einen Test-Branch (alles außer main):
+#      Image ghcr.io/awengefeld90/tippspiel:test  → in Dockge testen
+#  • Merge nach main (erst wenn Alex sagt „klappt, bitte mergen“):
+#      Image :latest (als Sicherung in ghcr) und Deploy als Cloudflare Worker
+# Jedes Image bekommt zusätzlich die Commit-Nummer als Tag, damit man
+# jederzeit auf eine ältere Version zurück kann.
+
+name: Bauen und veröffentlichen
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  image:
+    name: Docker-Image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax prüfen
+        run: node --check app.mjs && node --check server.mjs && node --check worker.mjs
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: APP_VERSION=${{ github.sha }}
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ github.ref == 'refs/heads/main' && 'latest' || 'test' }}
+            ghcr.io/${{ github.repository }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.title=Tippspiel Bundesliga
+            org.opencontainers.image.revision=${{ github.sha }}
+
+  worker:
+    name: Cloudflare Worker
+    needs: image
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      HAS_CF: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cloudflare noch nicht eingerichtet
+        if: env.HAS_CF != 'true'
+        run: echo "::notice::Kein Deploy zu Cloudflare – die Secrets CLOUDFLARE_API_TOKEN und CLOUDFLARE_ACCOUNT_ID fehlen noch (siehe README)."
+      - name: Einstellungen eintragen
+        if: env.HAS_CF == 'true'
+        env:
+          ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
+          CF_TEAM_DOMAIN: ${{ vars.CF_TEAM_DOMAIN }}
+          CF_AUD: ${{ vars.CF_AUD }}
+          APP_NAME: ${{ vars.APP_NAME }}
+          APP_VERSION: ${{ github.sha }}
+          DOMAIN: ${{ vars.DOMAIN }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const env = process.env;
+            const keys = ["ADMIN_EMAILS", "CF_TEAM_DOMAIN", "CF_AUD", "APP_NAME", "APP_VERSION"];
+            const missing = ["ADMIN_EMAILS", "CF_TEAM_DOMAIN", "CF_AUD"].filter((k) => !env[k]);
+            if (missing.length) console.log("::warning::Fehlende GitHub-Variablen: " + missing.join(", ") + " – ohne sie kann sich niemand anmelden.");
+            let toml = fs.readFileSync("wrangler.toml", "utf8");
+            // Eigene Adresse (z. B. tipp.wengefeld.de): dann ist nur sie aktiv, die workers.dev-Adresse wird abgeschaltet
+            if (env.DOMAIN) toml = "workers_dev = false\nroutes = [{ pattern = " + JSON.stringify(env.DOMAIN) + ", custom_domain = true }]\n" + toml;
+            toml += "\n[vars]\n" + keys.filter((k) => env[k]).map((k) => k + " = " + JSON.stringify(env[k])).join("\n") + "\n";
+            fs.writeFileSync("wrangler.toml", toml);
+            console.log(toml);
+          '
+      - name: Deploy
+        if: env.HAS_CF == 'true'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

@@ -9,6 +9,9 @@
 # und im Heimnetz weiterhin unter http://192.168.1.99:8094
 #
 # Update der App: in Dockge "Aktualisieren" und danach "Deployen" klicken.
+# Es läuft immer der neueste Test-Stand (Image-Tag "test"). Für eine bestimmte
+# Version in der .env IMAGE_TAG=<Commit-Nummer> setzen, für den freigegebenen
+# Stand IMAGE_TAG=latest.
 
 services:
   # Eigenes Tailscale-Gerät "tippspiel" mit HTTPS-Zertifikat
@@ -35,7 +38,7 @@ services:
       - "8094:3000"
 
   tippspiel:
-    image: ghcr.io/awengefeld90/tippspiel:latest
+    image: ghcr.io/awengefeld90/tippspiel:${IMAGE_TAG:-test}
     container_name: tippspiel
     restart: unless-stopped
     # Teilt sich das Netzwerk mit dem Tailscale-Container
